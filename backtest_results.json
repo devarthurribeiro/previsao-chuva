@@ -1,0 +1,148 @@
+{
+  "metadata": {
+    "full_start": "2021-01-03",
+    "full_end": "2026-12-02",
+    "n_total_valid_samples": 2160,
+    "initial_train_days": 365,
+    "step_days": 30,
+    "oos_start": "2022-01-03",
+    "oos_end": "2026-12-02",
+    "n_folds": 60,
+    "n_oos_samples": 1795,
+    "oos_actual_rain_rate": 0.504735
+  },
+  "models": {
+    "SVC (RBF)": {
+      "roc_auc": 0.73423,
+      "pr_auc": 0.729916,
+      "brier_score": 0.206838,
+      "log_loss": 0.603379,
+      "accuracy": 0.696936,
+      "precision": 0.705215,
+      "recall": 0.686534,
+      "f1_score": 0.695749,
+      "brier_skill_score": 0.176825
+    },
+    "MLPClassifier (32, 16)": {
+      "roc_auc": 0.685147,
+      "pr_auc": 0.70146,
+      "brier_score": 0.253242,
+      "log_loss": 0.805157,
+      "accuracy": 0.637326,
+      "precision": 0.649123,
+      "recall": 0.612583,
+      "f1_score": 0.630324,
+      "brier_skill_score": -0.007852
+    },
+    "KNeighborsClassifier (k=11)": {
+      "roc_auc": 0.706614,
+      "pr_auc": 0.68601,
+      "brier_score": 0.221193,
+      "log_loss": 0.822951,
+      "accuracy": 0.672423,
+      "precision": 0.684028,
+      "recall": 0.652318,
+      "f1_score": 0.667797,
+      "brier_skill_score": 0.119697
+    }
+  },
+  "baselines": {
+    "persistence": {
+      "accuracy": 0.696379,
+      "precision": 0.699008,
+      "recall": 0.699779,
+      "f1_score": 0.699393
+    },
+    "climatology": {
+      "mean_pred_prob": 0.518231,
+      "brier_score": 0.251269,
+      "log_loss": 0.695694,
+      "roc_auc": 0.464302
+    }
+  },
+  "svc_by_year": {
+    "2022": {
+      "n_days": 363,
+      "actual_rain_rate": 0.523416,
+      "mean_pred_prob": 0.527483,
+      "roc_auc": 0.735808,
+      "f1_score": 0.730479,
+      "accuracy": 0.705234,
+      "brier_score": 0.211666
+    },
+    "2023": {
+      "n_days": 365,
+      "actual_rain_rate": 0.454795,
+      "mean_pred_prob": 0.498285,
+      "roc_auc": 0.728976,
+      "f1_score": 0.676647,
+      "accuracy": 0.70411,
+      "brier_score": 0.208069
+    },
+    "2024": {
+      "n_days": 366,
+      "actual_rain_rate": 0.530055,
+      "mean_pred_prob": 0.518586,
+      "roc_auc": 0.776148,
+      "f1_score": 0.729167,
+      "accuracy": 0.715847,
+      "brier_score": 0.193996
+    },
+    "2025": {
+      "n_days": 365,
+      "actual_rain_rate": 0.457534,
+      "mean_pred_prob": 0.485676,
+      "roc_auc": 0.714359,
+      "f1_score": 0.635514,
+      "accuracy": 0.679452,
+      "brier_score": 0.210421
+    },
+    "2026": {
+      "n_days": 336,
+      "actual_rain_rate": 0.5625,
+      "mean_pred_prob": 0.510102,
+      "roc_auc": 0.721808,
+      "f1_score": 0.693182,
+      "accuracy": 0.678571,
+      "brier_score": 0.210382
+    }
+  },
+  "svc_by_season": {
+    "Quadra Chuvosa (Mar-Jul)": {
+      "n_days": 765,
+      "actual_rain_rate": 0.661438,
+      "mean_pred_prob": 0.602635,
+      "roc_auc": 0.715968,
+      "f1_score": 0.796226,
+      "brier_score": 0.195945
+    },
+    "Estacao Seca (Ago-Fev)": {
+      "n_days": 1030,
+      "actual_rain_rate": 0.38835,
+      "mean_pred_prob": 0.437672,
+      "roc_auc": 0.66695,
+      "f1_score": 0.549451,
+      "brier_score": 0.214929
+    }
+  },
+  "svc_app_calibration": {
+    "Baixa (< 35%)": {
+      "count": 539,
+      "pct_of_days": 0.300279,
+      "mean_pred_prob": 0.303727,
+      "actual_rain_rate": 0.280148
+    },
+    "Moderada (35%-65%)": {
+      "count": 672,
+      "pct_of_days": 0.374373,
+      "mean_pred_prob": 0.483411,
+      "actual_rain_rate": 0.452381
+    },
+    "Alta (> 65%)": {
+      "count": 584,
+      "pct_of_days": 0.325348,
+      "mean_pred_prob": 0.724756,
+      "actual_rain_rate": 0.77226
+    }
+  }
+}
