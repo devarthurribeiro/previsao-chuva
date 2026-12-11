@@ -18,6 +18,9 @@ from pydantic import BaseModel, Field
 
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 MODEL_FILENAME = "modelo_chuva.joblib"
+MODEL_FALLBACK_URL = (
+    "https://raw.githubusercontent.com/devarthurribeiro/previsao-chuva/main/modelo_chuva.joblib"
+)
 
 FEATURE_COLUMNS = [
     "temp_max",
@@ -77,17 +80,37 @@ class SimulatePredictRequest(BaseModel):
 
 def _resolve_model_path() -> Path:
     here = Path(__file__).resolve()
+    tmp_path = Path("/tmp") / MODEL_FILENAME
     candidates = [
         here.parent.parent / MODEL_FILENAME,
         here.parent / MODEL_FILENAME,
         Path.cwd() / MODEL_FILENAME,
+        tmp_path,
     ]
     for candidate in candidates:
-        if candidate.is_file():
+        if candidate.is_file() and candidate.stat().st_size > 0:
             return candidate
-    raise FileNotFoundError(
-        f"Modelo '{MODEL_FILENAME}' não encontrado nos caminhos esperados."
+
+    tmp_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_part = tmp_path.with_suffix(".joblib.part")
+    req = urllib.request.Request(
+        MODEL_FALLBACK_URL,
+        headers={"User-Agent": "previsao-chuva-vercel-api/1.0"},
+        method="GET",
     )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            data = resp.read()
+        if not data:
+            raise ValueError("Arquivo de modelo baixado está vazio.")
+        tmp_part.write_bytes(data)
+        tmp_part.replace(tmp_path)
+    except Exception as exc:
+        tmp_part.unlink(missing_ok=True)
+        raise FileNotFoundError(
+            f"Modelo '{MODEL_FILENAME}' não encontrado localmente e falhou o fallback em '{MODEL_FALLBACK_URL}': {exc}"
+        ) from exc
+    return tmp_path
 
 
 @lru_cache(maxsize=1)
