@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Previsão de Chuva — Dia Seguinte</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300..800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="deck-grain" aria-hidden="true"></div>
+
+  <main class="deck-shell">
+    <!-- Cabeçalho Global -->
+    <header class="deck-top rv" style="--d:0s">
+      <div class="deck-brand">
+        <span class="deck-orb" aria-hidden="true"></span>
+        <span class="deck-brand-name">Previsão de Chuva</span>
+        <span class="deck-brand-sep" aria-hidden="true"></span>
+        <span class="deck-brand-sub">Dia Seguinte · Open-Meteo &amp; SVC Calibrado</span>
+      </div>
+      <div class="deck-top-right">
+        <span class="deck-status"><i></i>MODELO ATIVO</span>
+        <span class="deck-section-tag">UFRN · ML</span>
+      </div>
+    </header>
+
+    <!-- Bloco de Título Hero -->
+    <section class="hero-intro rv" style="--d:0.06s">
+      <div class="deck-eyebrow"><b></b>SISTEMA PREDITIVO METEOROLÓGICO · D+1</div>
+      <h1 class="deck-h1">Probabilidade de chuva para <span class="grad">amanhã.</span></h1>
+      <p class="deck-lede">
+        Estime o risco de precipitação usando <strong>11 variáveis atmosféricas e sazonais</strong> com dados reais da
+        <strong>Open-Meteo</strong> ou simule cenários climáticos em tempo real.
+      </p>
+    </section>
+
+    <!-- Abas no Chrome do Deck -->
+    <nav class="deck-tabs rv" style="--d:0.09s" role="tablist" aria-label="Modos de previsão">
+      <button
+        type="button"
+        class="deck-tab is-active"
+        id="tab-btn-live"
+        role="tab"
+        aria-selected="true"
+        aria-controls="panel-live"
+        data-tab="live"
+      >
+        <span aria-hidden="true">🌦️</span> Previsão ao Vivo
+      </button>
+      <button
+        type="button"
+        class="deck-tab"
+        id="tab-btn-sim"
+        role="tab"
+        aria-selected="false"
+        aria-controls="panel-sim"
+        data-tab="sim"
+      >
+        <span aria-hidden="true">🎛️</span> Simulador Climático
+      </button>
+    </nav>
+
+    <!-- ABA 1: PREVISÃO AO VIVO -->
+    <section id="panel-live" class="tab-panel is-active" role="tabpanel" aria-labelledby="tab-btn-live">
+      <!-- Card 01: Localidade e Consulta -->
+      <div class="glass-card rv" style="--d:0.1s">
+        <div class="card-head">
+          <div class="deck-eyebrow"><b></b>01 · LOCALIDADE E CONSULTA</div>
+          <span class="card-tag">OPEN-METEO API · 14 DIAS</span>
+        </div>
+
+        <div class="live-controls">
+          <div class="field-group">
+            <label for="live-city" class="field-label">Localidade</label>
+            <select id="live-city" class="field-select">
+              <option value="Natal/RN" selected>Natal/RN</option>
+              <option value="Parnamirim/RN">Parnamirim/RN</option>
+              <option value="Recife/PE">Recife/PE</option>
+              <option value="São Paulo/SP">São Paulo/SP</option>
+              <option value="Rio de Janeiro/RJ">Rio de Janeiro/RJ</option>
+              <option value="__custom__">Personalizada (Latitude/Longitude)</option>
+            </select>
+          </div>
+          <button type="button" id="live-fetch-btn" class="btn-primary">
+            <span class="btn-spinner" aria-hidden="true"></span>
+            <span id="live-fetch-label">Buscar dados e prever chuva</span>
+          </button>
+        </div>
+
+        <div id="live-custom-coords" class="custom-coords" hidden>
+          <div class="field-group">
+            <label for="live-lat" class="field-label">Latitude</label>
+            <input id="live-lat" type="number" class="field-input mono" min="-90" max="90" step="0.01" value="-5.7945">
+          </div>
+          <div class="field-group">
+            <label for="live-lon" class="field-label">Longitude</label>
+            <input id="live-lon" type="number" class="field-input mono" min="-180" max="180" step="0.01" value="-35.2110">
+          </div>
+        </div>
+      </div>
+
+      <!-- Alerta de erro ao vivo -->
+      <div id="live-error" class="alert-banner is-error" role="alert" hidden>
+        <strong>Não foi possível carregar a previsão ao vivo</strong>
+        <p id="live-error-msg"></p>
+      </div>
+
+      <!-- Loading state -->
+      <div id="live-loading" class="loading-card" hidden>
+        <div class="loading-pulse" aria-hidden="true"></div>
+        <div>
+          <strong>Consultando histórico recente na Open-Meteo…</strong>
+          <span>Calculando as 11 variáveis do contrato e calibrando a probabilidade.</span>
+        </div>
+      </div>
+
+      <!-- Resultado Ao Vivo -->
+      <div id="live-result" hidden>
+        <!-- Hero de Veredito Ao Vivo -->
+        <div id="live-verdict" class="verdict-hero is-high">
+          <div class="verdict-top">
+            <div>
+              <div class="deck-eyebrow"><b></b>VEREDITO DO MODELO · PROBABILIDADE CALIBRADA</div>
+              <div id="live-prob" class="verdict-prob">--.-%</div>
+            </div>
+            <span id="live-badge" class="verdict-badge is-high">—</span>
+          </div>
+          <div class="verdict-bar-wrap">
+            <div class="verdict-track">
+              <div id="live-bar-fill" class="verdict-fill" style="width:0%"></div>
+            </div>
+            <div class="verdict-scale">
+              <span>0%</span>
+              <span>35% · BAIXA / MODERADA</span>
+              <span>65% · ALTA</span>
+              <span>100%</span>
+            </div>
+          </div>
+          <div class="verdict-foot">
+            <div class="verdict-sub">
+              Local: <strong id="live-meta-local">—</strong> &nbsp;·&nbsp;
+              Último registro válido: <strong id="live-meta-date">—</strong>
+            </div>
+            <div class="verdict-chips">
+              <span class="v-chip"><span>AMPLITUDE</span><b id="live-chip-amp">—</b></span>
+              <span class="v-chip"><span>UMIDADE 3D</span><b id="live-chip-hum3d">—</b></span>
+              <span class="v-chip"><span>CHUVA HOJE</span><b id="live-chip-rain">—</b></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Grid de 4 Cards Atmosféricos -->
+        <div class="kpi-grid">
+          <div class="kpi-card cyan">
+            <div class="kpi-label">TEMPERATURA MÁX / MÍN</div>
+            <div id="kpi-temp-val" class="kpi-val">—</div>
+            <div id="kpi-temp-sub" class="kpi-sub">—</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">UMIDADE MÉDIA</div>
+            <div id="kpi-hum-val" class="kpi-val">—</div>
+            <div id="kpi-hum-sub" class="kpi-sub">—</div>
+          </div>
+          <div id="kpi-press-card" class="kpi-card mint">
+            <div class="kpi-label">PRESSÃO ATMOSFÉRICA</div>
+            <div id="kpi-press-val" class="kpi-val">—</div>
+            <div id="kpi-press-sub" class="kpi-sub">—</div>
+          </div>
+          <div id="kpi-wind-card" class="kpi-card">
+            <div class="kpi-label">VENTO MÁXIMO</div>
+            <div id="kpi-wind-val" class="kpi-val">—</div>
+            <div id="kpi-wind-sub" class="kpi-sub">—</div>
+          </div>
+        </div>
+
+        <!-- Painel 03: Gráfico SVG Dual-Series 14 dias -->
+        <div class="glass-card">
+          <div class="card-head">
+            <div class="deck-eyebrow"><b></b>03 · HISTÓRICO DOS ÚLTIMOS 14 DIAS</div>
+            <div class="chart-legend">
+              <span class="legend-item"><i class="lg-blue"></i>Umidade Média (%)</span>
+              <span class="legend-item"><i class="lg-mint"></i>Precipitação (mm)</span>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <svg id="history-svg" class="history-svg" viewBox="0 0 920 300" role="img" aria-label="Gráfico de umidade média e precipitação dos últimos 14 dias"></svg>
+            <div id="chart-tooltip" class="chart-tooltip" hidden>
+              <div id="tt-date" class="tt-date">—</div>
+              <div class="tt-row"><i class="lg-blue"></i><span>Umidade:</span><strong id="tt-hum">—</strong></div>
+              <div class="tt-row"><i class="lg-mint"></i><span>Precipitação:</span><strong id="tt-rain">—</strong></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 2: SIMULADOR CLIMÁTICO -->
+    <section id="panel-sim" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-sim" hidden>
+      <div class="sim-grid">
+        <!-- Card Esquerdo: Termodinâmica & Umidade -->
+        <div class="glass-card">
+          <div class="card-head">
+            <div class="deck-eyebrow"><b></b>01 · TERMODINÂMICA &amp; UMIDADE</div>
+            <span class="card-tag">CONTROLES TÉRMICOS</span>
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-head">
+              <label for="sim-tmax">Temperatura Máxima (°C)</label>
+              <span id="val-tmax" class="slider-val mono">30.0 °C</span>
+            </div>
+            <input id="sim-tmax" type="range" class="deck-slider" min="5" max="45" step="0.5" value="30">
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-head">
+              <label for="sim-tmin">Temperatura Mínima (°C)</label>
+              <span id="val-tmin" class="slider-val mono">23.0 °C</span>
+            </div>
+            <input id="sim-tmin" type="range" class="deck-slider" min="0" max="35" step="0.5" value="23">
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-head">
+              <label for="sim-hum">Umidade Média (%)</label>
+              <span id="val-hum" class="slider-val mono">78%</span>
+            </div>
+            <input id="sim-hum" type="range" class="deck-slider" min="10" max="100" step="1" value="78">
+          </div>
+
+          <label class="deck-checkbox">
+            <input id="sim-hum3d-toggle" type="checkbox">
+            <span>Ajustar umidade média dos últimos 3 dias separadamente</span>
+          </label>
+
+          <div id="sim-hum3d-wrap" class="slider-group is-nested" hidden>
+            <div class="slider-head">
+              <label for="sim-hum3d">Umidade Média 3 dias (%)</label>
+              <span id="val-hum3d" class="slider-val mono">78%</span>
+            </div>
+            <input id="sim-hum3d" type="range" class="deck-slider" min="10" max="100" step="1" value="78">
+          </div>
+        </div>
+
+        <!-- Card Direito: Pressão, Vento & Sazonalidade -->
+        <div class="glass-card">
+          <div class="card-head">
+            <div class="deck-eyebrow"><b></b>02 · PRESSÃO, VENTO &amp; SAZONALIDADE</div>
+            <span class="card-tag">DINÂMICA ATMOSFÉRICA</span>
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-head">
+              <label for="sim-press">Pressão Atmosférica (hPa)</label>
+              <span id="val-press" class="slider-val mono">1012.0 hPa</span>
+            </div>
+            <input id="sim-press" type="range" class="deck-slider" min="980" max="1040" step="0.5" value="1012">
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-head">
+              <label for="sim-dpress">Variação de Pressão em 24h (hPa)</label>
+              <span id="val-dpress" class="slider-val mono">-1.5 hPa</span>
+            </div>
+            <input id="sim-dpress" type="range" class="deck-slider" min="-15" max="15" step="0.5" value="-1.5">
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-head">
+              <label for="sim-wind">Vento Máximo (km/h)</label>
+              <span id="val-wind" class="slider-val mono">22 km/h</span>
+            </div>
+            <input id="sim-wind" type="range" class="deck-slider" min="0" max="100" step="1" value="22">
+          </div>
+
+          <div class="field-group">
+            <span class="field-label">Choveu hoje? (&gt; 1,0 mm)</span>
+            <div class="deck-radio-row" role="radiogroup" aria-label="Choveu hoje">
+              <label class="deck-radio">
+                <input type="radio" name="sim-rain" value="0" checked>
+                <span>Não</span>
+              </label>
+              <label class="deck-radio">
+                <input type="radio" name="sim-rain" value="1">
+                <span>Sim</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="sim-month" class="field-label">Mês do ano</label>
+            <select id="sim-month" class="field-select">
+              <option value="1">1 — Janeiro</option>
+              <option value="2">2 — Fevereiro</option>
+              <option value="3" selected>3 — Março</option>
+              <option value="4">4 — Abril</option>
+              <option value="5">5 — Maio</option>
+              <option value="6">6 — Junho</option>
+              <option value="7">7 — Julho</option>
+              <option value="8">8 — Agosto</option>
+              <option value="9">9 — Setembro</option>
+              <option value="10">10 — Outubro</option>
+              <option value="11">11 — Novembro</option>
+              <option value="12">12 — Dezembro</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Alerta de consistência física -->
+      <div id="sim-warning" class="alert-banner is-warning" role="status" hidden>
+        <strong>Ajuste de consistência física</strong>
+        <p id="sim-warning-msg"></p>
+      </div>
+
+      <!-- Alerta de erro simulador -->
+      <div id="sim-error" class="alert-banner is-error" role="alert" hidden>
+        <strong>Erro ao calcular simulação</strong>
+        <p id="sim-error-msg"></p>
+      </div>
+
+      <!-- Hero de Veredito Simulador -->
+      <div id="sim-verdict" class="verdict-hero is-mod">
+        <div class="verdict-top">
+          <div>
+            <div class="deck-eyebrow"><b></b>VEREDITO DO MODELO · PROBABILIDADE CALIBRADA</div>
+            <div id="sim-prob" class="verdict-prob">--.-%</div>
+          </div>
+          <span id="sim-badge" class="verdict-badge is-mod">Calculando…</span>
+        </div>
+        <div class="verdict-bar-wrap">
+          <div class="verdict-track">
+            <div id="sim-bar-fill" class="verdict-fill" style="width:0%"></div>
+          </div>
+          <div class="verdict-scale">
+            <span>0%</span>
+            <span>35% · BAIXA / MODERADA</span>
+            <span>65% · ALTA</span>
+            <span>100%</span>
+          </div>
+        </div>
+        <div class="verdict-foot">
+          <div class="verdict-sub">
+            Simulação interativa em tempo real &nbsp;·&nbsp; Mês: <strong id="sim-meta-month">3 — Março</strong>
+          </div>
+          <div class="verdict-chips">
+            <span class="v-chip"><span>AMPLITUDE</span><b id="sim-chip-amp">7.0 °C</b></span>
+            <span class="v-chip"><span>UMIDADE 3D</span><b id="sim-chip-hum3d">78%</b></span>
+            <span class="v-chip"><span>Δ PRESSÃO</span><b id="sim-chip-dpress">-1.5 hPa</b></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Rodapé Estilo Deck -->
+    <footer class="deck-footer">
+      <div class="deck-footer-note">
+        <i></i>
+        <span>Previsão de Chuva · UFRN · Pipeline SVC Calibrado · Dados Open-Meteo</span>
+      </div>
+      <div class="deck-footer-tag"><b>11 FEATURES</b> · LIMIARES 35% / 65%</div>
+    </footer>
+    <div class="deck-accent-bar" aria-hidden="true"></div>
+  </main>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>

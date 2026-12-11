@@ -1,11 +1,23 @@
+import html
 from pathlib import Path
 from typing import Any
 
+import altair as alt
 import joblib
 import numpy as np
 import pandas as pd
 import requests
 import streamlit as st
+
+from theme import (
+    inject_keynote_theme,
+    render_card_header,
+    render_deck_footer,
+    render_deck_header,
+    render_empty_state,
+    render_kpi_grid,
+    render_verdict_hero,
+)
 
 st.set_page_config(
     page_title="Previsão de Chuva — Dia Seguinte",
@@ -71,21 +83,15 @@ def classify_probability(prob: float) -> tuple[str, str]:
     return "🌧️ Alta (> 65%)", "info"
 
 
-def render_prediction_result(prob: float, subtitle: str) -> None:
-    """Exibe o destaque visual e a barra de progresso para a probabilidade prevista."""
+def render_prediction_result(
+    prob: float,
+    subtitle: str,
+    chips: list[tuple[str, str]] | None = None,
+) -> None:
+    """Exibe o Hero de Veredito estilizado para a probabilidade prevista."""
     prob_clamped = float(np.clip(prob, 0.0, 1.0))
     label, level = classify_probability(prob_clamped)
-    pct_text = f"{prob_clamped * 100:.1f}%"
-
-    message = f"**Probabilidade de chuva para amanhã: {pct_text}** — {label}  \n{subtitle}"
-    if level == "success":
-        st.success(message)
-    elif level == "warning":
-        st.warning(message)
-    else:
-        st.info(message)
-
-    st.progress(prob_clamped)
+    render_verdict_hero(prob_clamped, label, level, subtitle, chips=chips)
 
 
 def fetch_open_meteo_daily(latitude: float, longitude: float) -> pd.DataFrame:
@@ -150,43 +156,142 @@ def predict_probability(model: Any, features_df: pd.DataFrame) -> float:
     return float(model.predict_proba(ordered)[0, 1])
 
 
-def render_live_tab(model: Any) -> None:
-    """Renderiza a Aba 1 — Previsão ao Vivo."""
-    st.subheader("Consulta meteorológica em tempo real (Open-Meteo)")
-    st.caption(
-        "Selecione uma cidade ou informe coordenadas personalizadas para buscar os últimos 14 dias "
-        "e estimar a probabilidade de chuva para o dia seguinte."
+def build_dark_history_chart(df_series: pd.DataFrame) -> alt.LayerChart:
+    """Constrói gráfico Altair dark-mode para Umidade Média (%) e Precipitação (mm)."""
+    chart_df = (
+        df_series[["data", "umidade_media", "precipitacao"]]
+        .dropna(subset=["data"])
+        .copy()
     )
 
-    opcoes = [*CIDADES_PRECONFIGURADAS.keys(), OPCAO_PERSONALIZADA]
-    cidade = st.selectbox("Localidade", opcoes, index=0)
+    base = alt.Chart(chart_df).encode(
+        x=alt.X(
+            "data:T",
+            axis=alt.Axis(
+                title=None,
+                format="%d/%m",
+                labelColor="#7B8698",
+                tickColor="rgba(255,255,255,0.12)",
+                domainColor="rgba(255,255,255,0.12)",
+                grid=False,
+            ),
+        )
+    )
 
-    if cidade == OPCAO_PERSONALIZADA:
-        col_lat, col_lon = st.columns(2)
-        with col_lat:
-            latitude = st.number_input(
-                "Latitude",
-                min_value=-90.0,
-                max_value=90.0,
-                value=-5.7945,
-                step=0.01,
-                format="%.4f",
-            )
-        with col_lon:
-            longitude = st.number_input(
-                "Longitude",
-                min_value=-180.0,
-                max_value=180.0,
-                value=-35.2110,
-                step=0.01,
-                format="%.4f",
-            )
-        local_label = f"Coordenadas ({latitude:.4f}, {longitude:.4f})"
-    else:
-        latitude, longitude = CIDADES_PRECONFIGURADAS[cidade]
-        local_label = f"{cidade} ({latitude:.4f}, {longitude:.4f})"
+    precip_bars = base.mark_bar(
+        color="#5FE3B4",
+        opacity=0.35,
+        cornerRadiusTopLeft=4,
+        cornerRadiusTopRight=4,
+        size=16,
+    ).encode(
+        y=alt.Y(
+            "precipitacao:Q",
+            axis=alt.Axis(
+                title="Precipitação (mm)",
+                titleColor="#5FE3B4",
+                labelColor="#5FE3B4",
+                grid=False,
+                domainColor="rgba(255,255,255,0.12)",
+            ),
+        ),
+        tooltip=[
+            alt.Tooltip("data:T", title="Data", format="%d/%m/%Y"),
+            alt.Tooltip("umidade_media:Q", title="Umidade Média (%)", format=".1f"),
+            alt.Tooltip("precipitacao:Q", title="Precipitação (mm)", format=".1f"),
+        ],
+    )
 
-    if st.button("Buscar dados e prever chuva", type="primary"):
+    humidity_area = base.mark_area(
+        color=alt.Gradient(
+            gradient="linear",
+            stops=[
+                alt.GradientStop(color="rgba(76, 154, 255, 0.28)", offset=0),
+                alt.GradientStop(color="rgba(76, 154, 255, 0.02)", offset=1),
+            ],
+            x1=1,
+            x2=1,
+            y1=0,
+            y2=1,
+        )
+    ).encode(
+        y=alt.Y(
+            "umidade_media:Q",
+            scale=alt.Scale(domain=[0, 100]),
+            axis=alt.Axis(
+                title="Umidade Média (%)",
+                titleColor="#7DD3FC",
+                labelColor="#98A2B3",
+                gridColor="rgba(255,255,255,0.06)",
+                domainColor="rgba(255,255,255,0.12)",
+            ),
+        )
+    )
+
+    humidity_line = base.mark_line(
+        color="#4C9AFF",
+        strokeWidth=2.5,
+        point=alt.OverlayMarkDef(color="#9BE0FF", filled=True, size=48),
+    ).encode(
+        y=alt.Y("umidade_media:Q", scale=alt.Scale(domain=[0, 100]), axis=None),
+        tooltip=[
+            alt.Tooltip("data:T", title="Data", format="%d/%m/%Y"),
+            alt.Tooltip("umidade_media:Q", title="Umidade Média (%)", format=".1f"),
+            alt.Tooltip("precipitacao:Q", title="Precipitação (mm)", format=".1f"),
+        ],
+    )
+
+    chart = (
+        alt.layer(precip_bars, humidity_area, humidity_line)
+        .resolve_scale(y="independent")
+        .properties(height=300, background="transparent")
+        .configure_view(strokeWidth=0, fill="transparent")
+    )
+    return chart
+
+
+def render_live_tab(model: Any) -> None:
+    """Renderiza a Aba 1 — Previsão ao Vivo."""
+    with st.container(border=True):
+        render_card_header("01 · LOCALIDADE E CONSULTA", "OPEN-METEO API · 14 DIAS")
+        opcoes = [*CIDADES_PRECONFIGURADAS.keys(), OPCAO_PERSONALIZADA]
+
+        col_sel, col_btn = st.columns([3, 1.3], vertical_alignment="bottom")
+        with col_sel:
+            cidade = st.selectbox("Localidade", opcoes, index=0)
+        with col_btn:
+            buscar_clicado = st.button(
+                "Buscar dados e prever chuva",
+                type="primary",
+                use_container_width=True,
+            )
+
+        if cidade == OPCAO_PERSONALIZADA:
+            col_lat, col_lon = st.columns(2)
+            with col_lat:
+                latitude = st.number_input(
+                    "Latitude",
+                    min_value=-90.0,
+                    max_value=90.0,
+                    value=-5.7945,
+                    step=0.01,
+                    format="%.4f",
+                )
+            with col_lon:
+                longitude = st.number_input(
+                    "Longitude",
+                    min_value=-180.0,
+                    max_value=180.0,
+                    value=-35.2110,
+                    step=0.01,
+                    format="%.4f",
+                )
+            local_label = f"Coordenadas ({latitude:.4f}, {longitude:.4f})"
+        else:
+            latitude, longitude = CIDADES_PRECONFIGURADAS[cidade]
+            local_label = f"{cidade} ({latitude:.4f}, {longitude:.4f})"
+
+    if buscar_clicado:
         with st.spinner("Consultando histórico recente na Open-Meteo..."):
             try:
                 df_series = fetch_open_meteo_daily(latitude, longitude)
@@ -217,95 +322,141 @@ def render_live_tab(model: Any) -> None:
 
     result = st.session_state.get("live_result")
     if not result:
-        st.info("Clique em **Buscar dados e prever chuva** para carregar a previsão ao vivo.")
+        render_empty_state(
+            "Pronto para consultar a atmosfera em tempo real",
+            "Selecione uma cidade acima e clique em Buscar dados e prever chuva para carregar o veredito calibrado e a série de 14 dias.",
+        )
         return
 
     latest = result["latest"]
     data_ref = latest["data"].strftime("%d/%m/%Y")
+    local_safe = html.escape(str(result["local_label"]))
     render_prediction_result(
         result["prob"],
-        f"Local: **{result['local_label']}** | Último registro válido: **{data_ref}**",
+        f"Local: <strong>{local_safe}</strong> &nbsp;·&nbsp; Último registro válido: <strong>{data_ref}</strong>",
+        chips=[
+            ("Amplitude", f"{latest['amplitude_termica']:.1f} °C"),
+            ("Umidade 3d", f"{latest['umidade_media_3d']:.0f}%"),
+            ("Chuva hoje", "Sim" if int(latest["chuva_hoje"]) == 1 else "Não"),
+        ],
     )
 
-    st.markdown("#### Condições atuais registradas")
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric(
-        "Temperatura Máx / Mín",
-        f"{latest['temp_max']:.1f} °C",
-        delta=f"Mín: {latest['temp_min']:.1f} °C",
-        delta_color="off",
-    )
-    c2.metric(
-        "Umidade Média",
-        f"{latest['umidade_media']:.0f} %",
-        delta=f"Média 3d: {latest['umidade_media_3d']:.0f} %",
-        delta_color="off",
-    )
-    c3.metric(
-        "Pressão Atmosférica",
-        f"{latest['pressao_media']:.1f} hPa",
-        delta=f"{latest['delta_pressao_24h']:+.1f} hPa (24h)",
-    )
-    c4.metric(
-        "Vento Máximo",
-        f"{latest['vento_max']:.1f} km/h",
-        delta="Choveu hoje: Sim" if int(latest["chuva_hoje"]) == 1 else "Choveu hoje: Não",
-        delta_color="off",
+    render_kpi_grid(
+        [
+            {
+                "label": "Temperatura Máx / Mín",
+                "value": f"{latest['temp_max']:.1f} °C",
+                "sub": f"Mínima: {latest['temp_min']:.1f} °C · Δ {latest['amplitude_termica']:.1f} °C",
+                "accent": "cyan",
+            },
+            {
+                "label": "Umidade Média",
+                "value": f"{latest['umidade_media']:.0f} %",
+                "sub": f"Média móvel 3d: {latest['umidade_media_3d']:.0f} %",
+                "accent": "",
+            },
+            {
+                "label": "Pressão Atmosférica",
+                "value": f"{latest['pressao_media']:.1f} hPa",
+                "sub": f"Variação 24h: {latest['delta_pressao_24h']:+.1f} hPa",
+                "accent": "amber" if latest["delta_pressao_24h"] < 0 else "mint",
+            },
+            {
+                "label": "Vento Máximo",
+                "value": f"{latest['vento_max']:.1f} km/h",
+                "sub": "Choveu hoje: Sim (> 1 mm)" if int(latest["chuva_hoje"]) == 1 else "Choveu hoje: Não",
+                "accent": "mint" if int(latest["chuva_hoje"]) == 1 else "",
+            },
+        ]
     )
 
-    st.markdown("#### Histórico dos últimos 14 dias — Umidade Média (%) e Precipitação (mm)")
-    chart_df = (
-        result["df_series"][["data", "umidade_media", "precipitacao"]]
-        .dropna(subset=["data"])
-        .set_index("data")
-        .rename(
-            columns={
-                "umidade_media": "Umidade Média (%)",
-                "precipitacao": "Precipitação (mm)",
-            }
+    with st.container(border=True):
+        render_card_header(
+            "03 · HISTÓRICO DOS ÚLTIMOS 14 DIAS",
+            "UMIDADE MÉDIA (%) · PRECIPITAÇÃO (MM)",
         )
-    )
-    st.line_chart(chart_df)
+        chart = build_dark_history_chart(result["df_series"])
+        st.altair_chart(chart, use_container_width=True)
 
 
 def render_simulator_tab(model: Any) -> None:
     """Renderiza a Aba 2 — Simulador Climático."""
-    st.subheader("Simulador Climático Interativo")
-    st.caption(
-        "Ajuste os parâmetros atmosféricos manualmente para observar em tempo real como "
-        "cada variável influencia a probabilidade de chuva."
-    )
-
-    col_left, col_right = st.columns(2)
+    col_left, col_right = st.columns(2, gap="large")
 
     with col_left:
-        temp_max = st.slider("Temperatura Máxima (°C)", min_value=5.0, max_value=45.0, value=30.0, step=0.5)
-        temp_min = st.slider("Temperatura Mínima (°C)", min_value=0.0, max_value=35.0, value=23.0, step=0.5)
-        umidade_media = st.slider("Umidade Média (%)", min_value=10.0, max_value=100.0, value=78.0, step=1.0)
-        ajustar_umidade_3d = st.checkbox("Ajustar umidade média dos últimos 3 dias separadamente", value=False)
-        if ajustar_umidade_3d:
-            umidade_media_3d = st.slider(
-                "Umidade Média 3 dias (%)",
+        with st.container(border=True):
+            render_card_header("01 · TERMODINÂMICA & UMIDADE", "CONTROLES TÉRMICOS")
+            temp_max = st.slider(
+                "Temperatura Máxima (°C)",
+                min_value=5.0,
+                max_value=45.0,
+                value=30.0,
+                step=0.5,
+            )
+            temp_min = st.slider(
+                "Temperatura Mínima (°C)",
+                min_value=0.0,
+                max_value=35.0,
+                value=23.0,
+                step=0.5,
+            )
+            umidade_media = st.slider(
+                "Umidade Média (%)",
                 min_value=10.0,
                 max_value=100.0,
-                value=float(umidade_media),
+                value=78.0,
                 step=1.0,
             )
-        else:
-            umidade_media_3d = umidade_media
+            ajustar_umidade_3d = st.checkbox(
+                "Ajustar umidade média dos últimos 3 dias separadamente",
+                value=False,
+            )
+            if ajustar_umidade_3d:
+                umidade_media_3d = st.slider(
+                    "Umidade Média 3 dias (%)",
+                    min_value=10.0,
+                    max_value=100.0,
+                    value=float(umidade_media),
+                    step=1.0,
+                )
+            else:
+                umidade_media_3d = umidade_media
 
     with col_right:
-        pressao_media = st.slider("Pressão Atmosférica (hPa)", min_value=980.0, max_value=1040.0, value=1012.0, step=0.5)
-        delta_pressao_24h = st.slider(
-            "Variação de Pressão em 24h (hPa)",
-            min_value=-15.0,
-            max_value=15.0,
-            value=-1.5,
-            step=0.5,
-        )
-        vento_max = st.slider("Vento Máximo (km/h)", min_value=0.0, max_value=100.0, value=22.0, step=1.0)
-        choveu_hoje_label = st.radio("Choveu hoje? (> 1,0 mm)", ["Não", "Sim"], horizontal=True)
-        mes = st.selectbox("Mês do ano", options=list(MESES_NOMES.keys()), format_func=lambda m: MESES_NOMES[m], index=2)
+        with st.container(border=True):
+            render_card_header("02 · PRESSÃO, VENTO & SAZONALIDADE", "DINÂMICA ATMOSFÉRICA")
+            pressao_media = st.slider(
+                "Pressão Atmosférica (hPa)",
+                min_value=980.0,
+                max_value=1040.0,
+                value=1012.0,
+                step=0.5,
+            )
+            delta_pressao_24h = st.slider(
+                "Variação de Pressão em 24h (hPa)",
+                min_value=-15.0,
+                max_value=15.0,
+                value=-1.5,
+                step=0.5,
+            )
+            vento_max = st.slider(
+                "Vento Máximo (km/h)",
+                min_value=0.0,
+                max_value=100.0,
+                value=22.0,
+                step=1.0,
+            )
+            choveu_hoje_label = st.radio(
+                "Choveu hoje? (> 1,0 mm)",
+                ["Não", "Sim"],
+                horizontal=True,
+            )
+            mes = st.selectbox(
+                "Mês do ano",
+                options=list(MESES_NOMES.keys()),
+                format_func=lambda m: MESES_NOMES[m],
+                index=2,
+            )
 
     temp_min_efetiva = min(temp_min, temp_max)
     if temp_min > temp_max:
@@ -340,19 +491,21 @@ def render_simulator_tab(model: Any) -> None:
     )
 
     prob_sim = predict_probability(model, X_sim)
+    mes_safe = html.escape(MESES_NOMES[mes])
     render_prediction_result(
         prob_sim,
-        f"Amplitude térmica: **{amplitude_termica:.1f} °C** | Umidade 3d: **{umidade_media_3d:.0f}%** | "
-        f"Mês: **{MESES_NOMES[mes]}**",
+        f"Simulação interativa em tempo real &nbsp;·&nbsp; Mês: <strong>{mes_safe}</strong>",
+        chips=[
+            ("Amplitude", f"{amplitude_termica:.1f} °C"),
+            ("Umidade 3d", f"{umidade_media_3d:.0f}%"),
+            ("Δ Pressão", f"{delta_pressao_24h:+.1f} hPa"),
+        ],
     )
 
 
 def main() -> None:
-    st.title("🌧️ Previsão de Probabilidade de Chuva para o Dia Seguinte")
-    st.markdown(
-        "Aplicação interativa para estimar a chance de chuva amanhã a partir de dados "
-        "meteorológicos reais (Open-Meteo) ou de cenários simulados."
-    )
+    inject_keynote_theme()
+    render_deck_header()
 
     if not MODEL_PATH.exists():
         st.error(
@@ -375,6 +528,8 @@ def main() -> None:
 
     with tab_sim:
         render_simulator_tab(model)
+
+    render_deck_footer()
 
 
 if __name__ == "__main__":
